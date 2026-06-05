@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Super Mario — HTML Canvas</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background: #1a1a2e;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      font-family: 'Segoe UI', sans-serif;
+      overflow: hidden;
+    }
+    #wrapper {
+      position: relative;
+      border: 3px solid #444;
+      border-radius: 8px;
+      box-shadow: 0 0 30px rgba(0,0,0,0.6);
+    }
+    canvas {
+      display: block;
+      background: #5c94fc;
+    }
+    #ui {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      pointer-events: none;
+    }
+    #hud {
+      position: absolute;
+      top: 10px; left: 10px; right: 10px;
+      display: flex;
+      justify-content: space-between;
+      color: #fff;
+      font-size: 18px;
+      font-weight: bold;
+      text-shadow: 2px 2px 0 #000, -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000;
+      padding: 0 8px;
+    }
+    #overlay {
+      position: absolute;
+      top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: auto;
+    }
+    #overlay.show { display: flex; }
+    #overlay h1 {
+      font-size: 52px;
+      color: #ffd700;
+      text-shadow: 0 0 20px rgba(255,215,0,0.5);
+      margin-bottom: 8px;
+    }
+    #overlay h1.lose { color: #ff4444; text-shadow: 0 0 20px rgba(255,0,0,0.5); }
+    #overlay p {
+      color: #fff;
+      font-size: 22px;
+      margin-bottom: 24px;
+    }
+    #overlay button {
+      pointer-events: auto;
+      padding: 14px 44px;
+      font-size: 20px;
+      font-weight: 600;
+      background: linear-gradient(135deg, #ffd700, #ffaa00);
+      color: #1a1a2e;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    #overlay button:hover { transform: scale(1.05); }
+    #overlay button:active { transform: scale(0.95); }
+  </style>
+</head>
+<body>
+<div id="wrapper">
+  <canvas id="gc" width="800" height="500"></canvas>
+  <div id="ui">
+    <div id="hud">
+      <span>MARIO</span>
+      <span>💰 <span id="coinCount">0</span></span>
+      <span>❤️ <span id="lifeCount">3</span></span>
+    </div>
+  </div>
+  <div id="overlay">
+    <h1 id="resultTitle"></h1>
+    <p id="resultText"></p>
+    <button id="restartBtn">ИГРАТЬ СНОВА</button>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// настройки
+// ============================================================
+const W = 800, H = 500;
+const GRAVITY = 1400;
+const JUMP_VEL = -520;
+const MOVE_SPEED = 200;
+const TILE = 32;
+const GROUND_Y = 460;
+
+const canvas = document.getElementById('gc');
+const ctx = canvas.getContext('2d');
+const overlay = document.getElementById('overlay');
+const resultTitle = document.getElementById('resultTitle');
+const resultText = document.getElementById('resultText');
+const coinSpan = document.getElementById('coinCount');
+const lifeSpan = document.getElementById('lifeCount');
+
+// ============================================================
+// уровень
+// ============================================================
+const LEVEL_END = 4200;
+
+const platforms = [
+  // земля
+  { x: 0, y: GROUND_Y, w: 700, h: 40 },
+  { x: 800, y: GROUND_Y, w: 600, h: 40 },
+  { x: 1500, y: GROUND_Y, w: 500, h: 40 },
+  { x: 2100, y: GROUND_Y, w: 800, h: 40 },
+  { x: 3050, y: GROUND_Y, w: 1200, h: 40 },
+
+  // кирпичные платформы
+  { x: 340, y: 360, w: 96, h: 22 },
+  { x: 560, y: 300, w: 96, h: 22 },
+  { x: 880, y: 370, w: 64, h: 22 },
+  { x: 1080, y: 320, w: 64, h: 22 },
+  { x: 1300, y: 360, w: 96, h: 22 },
+  { x: 1550, y: 310, w: 64, h: 22 },
+  { x: 1750, y: 370, w: 96, h: 22 },
+  { x: 2000, y: 300, w: 64, h: 22 },
+  { x: 2250, y: 360, w: 96, h: 22 },
+  { x: 2550, y: 310, w: 64, h: 22 },
+  { x: 2800, y: 360, w: 96, h: 22 },
+  { x: 3200, y: 320, w: 96, h: 22 },
+  { x: 3450, y: 360, w: 64, h: 22 },
+];
+
+const questionBlocks = [
+  { x: 440, y: 290, w: 28, h: 28 },
+  { x: 1140, y: 280, w: 28, h: 28 },
+  { x: 1800, y: 280, w: 28, h: 28 },
+  { x: 2300, y: 290, w: 28, h: 28 },
+  { x: 2880, y: 290, w: 28, h: 28 },
+  { x: 3500, y: 290, w: 28, h: 28 },
+];
+
+const pipes = [
+  { x: 720, y: GROUND_Y, w: 40, h: 44 },
+  { x: 1480, y: GROUND_Y - 40, w: 40, h: 84 },
+  { x: 3000, y: GROUND_Y, w: 40, h: 44 },
+];
+
+// враги
+const enemiesData = [
+  { x: 400, y: GROUND_Y - 24, minX: 300, maxX: 550 },
+  { x: 600, y: GROUND_Y - 24, minX: 550, maxX: 700 },
+  { x: 900, y: GROUND_Y - 24, minX: 850, maxX: 1050 },
+  { x: 1200, y: GROUND_Y - 24, minX: 1100, maxX: 1300 },
+  { x: 1600, y: GROUND_Y - 24, minX: 1520, maxX: 1700 },
+  { x: 1900, y: GROUND_Y - 24, minX: 1820, maxX: 2050 },
+  { x: 2300, y: GROUND_Y - 24, minX: 2200, maxX: 2450 },
+  { x: 2600, y: GROUND_Y - 24, minX: 2500, maxX: 2800 },
+  { x: 3100, y: GROUND_Y - 24, minX: 3070, maxX: 3250 },
+  { x: 3500, y: GROUND_Y - 24, minX: 3400, maxX: 3650 },
+];
+
+const coinsData = [
+  { x: 380, y: 330 }, { x: 410, y: 330 }, { x: 440, y: 330 },
+  { x: 590, y: 270 }, { x: 620, y: 270 }, { x: 650, y: 270 },
+  { x: 910, y: 340 }, { x: 1110, y: 290 }, { x: 1330, y: 330 },
+  { x: 1360, y: 330 }, { x: 1580, y: 280 }, { x: 1780, y: 340 },
+  { x: 2030, y: 270 }, { x: 2280, y: 330 }, { x: 2580, y: 280 },
+  { x: 2830, y: 330 }, { x: 3230, y: 290 }, { x: 3260, y: 290 },
+  { x: 3480, y: 330 },
+];
+
+const flagPos = { x: 4100, y: 320 };
+
+// ============================================================
+// состояние игры
+// ============================================================
+const state = {
+  lives: 3,
+  coins: 0,
+  score: 0,
+  gameOver: false,
+  win: false,
+  camera: { x: 0 },
+  time: 0,
+};
+
+// ============================================================
+// игрок
+// ============================================================
+const player = {
+  x: 80,
+  y: GROUND_Y - 32,
+  w: 24,
+  h: 32,
+  vx: 0,
+  vy: 0,
+  onGround: false,
+  facing: 1,
+  frame: 0,
+  frameTimer: 0,
+  invincible: 0,
+  dead: false,
+};
+
+// активные объекты
+let enemies = [];
+let coins = [];
+let qBlocks = [];
+let particles = [];
+
+function initLevel() {
+  enemies = enemiesData.map(d => ({
+    x: d.x, y: d.y, w: 28, h: 24,
+    vx: -60, minX: d.minX, maxX: d.maxX,
+    alive: true, deathTimer: 0,
+  }));
+  coins = coinsData.map(d => ({
+    x: d.x, y: d.y, w: 14, h: 14, collected: false,
+  }));
+  qBlocks = questionBlocks.map(d => ({
+    x: d.x, y: d.y, w: d.w, h: d.h, used: false,
+  }));
+  particles = [];
+
+  player.x = 80;
+  player.y = GROUND_Y - 32;
+  player.vx = 0;
+  player.vy = 0;
+  player.onGround = false;
+  player.dead = false;
+  player.invincible = 0;
+  state.camera.x = 0;
+}
+
+// ============================================================
+// физика
+// ============================================================
+function rectCollide(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x &&
+         a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function handlePlatforms(entity, isPlayer) {
+  entity.onGround = false;
+
+  for (const p of platforms) {
+    if (!rectCollide(
+      { x: entity.x, y: entity.y, w: entity.w, h: entity.h },
+      { x: p.x, y: p.y, w: p.w, h: p.h }
+    )) continue;
+
+    const overlapBottom = (entity.y + entity.h) - p.y;
+    const overlapTop = (p.y + p.h) - entity.y;
+    const overlapLeft = (entity.x + entity.w) - p.x;
+    const overlapRight = (p.x + p.w) - entity.x;
+
+    const minOverlap = Math.min(overlapBottom, overlapTop, overlapLeft, overlapRight);
+
+    if (minOverlap === overlapBottom && entity.vy >= 0) {
+      // приземление сверху
+      entity.y = p.y - entity.h;
+      entity.vy = 0;
+      entity.onGround = true;
+    } else if (minOverlap === overlapTop && entity.vy < 0) {
+      // удар головой
+      entity.y = p.y + p.h;
+      entity.vy = 0;
+      if (isPlayer) {
+        // проверяем блоки-вопросы над головой
+        for (const qb of qBlocks) {
+          if (qb.used) continue;
+          if (rectCollide(
+            { x: entity.x, y: entity.y, w: entity.w, h: entity.h },
+            { x: qb.x, y: qb.y, w: qb.w, h: qb.h }
+          )) {
+            qb.used = true;
+            state.coins += 3;
+            state.score += 100;
+            updateHUD();
+            // спавн частиц монет
+            for (let i = 0; i < 5; i++) {
+              particles.push({
+                x: qb.x + qb.w / 2,
+                y: qb.y,
+                vx: (Math.random() - 0.5) * 100,
+                vy: -Math.random() * 100 - 50,
+                life: 0.6,
+                color: '#ffd700',
+                size: 4,
+              });
+            }
+          }
+        }
+      }
+    } else if (minOverlap === overlapLeft && entity.vx > 0) {
+      entity.x = p.x - entity.w;
+      if (isPlayer) entity.vx = 0;
+    } else if (minOverlap === overlapRight && entity.vx < 0) {
+      entity.x = p.x + p.w;
+      if (isPlayer) entity.vx = 0;
+    }
+  }
+}
+
+function handlePipes(entity) {
+  for (const p of pipes) {
+    if (!rectCollide(
+      { x: entity.x, y: entity.y, w: entity.w, h: entity.h },
+      { x: p.x, y: p.y, w: p.w, h: p.h }
+    )) continue;
+
+    const overlapBottom = (entity.y + entity.h) - p.y;
+    const overlapTop = (p.y + p.h) - entity.y;
+    const overlapLeft = (entity.x + entity.w) - p.x;
+    const overlapRight = (p.x + p.w) - entity.x;
+
+    const minOverlap = Math.min(overlapBottom, overlapTop, overlapLeft, overlapRight);
+
+    if (minOverlap === overlapBottom && entity.vy >= 0) {
+      entity.y = p.y - entity.h;
+      entity.vy = 0;
+      entity.onGround = true;
+    } else if (minOverlap === overlapTop && entity.vy < 0) {
+      entity.y = p.y + p.h;
+      entity.vy = 0;
+    } else if (minOverlap === overlapLeft && entity.vx > 0) {
+      entity.x = p.x - entity.w;
+    } else if (minOverlap === overlapRight && entity.vx < 0) {
+      entity.x = p.x + p.w;
+    }
+  }
+}
+
+// ============================================================
+// обновление
+// ============================================================
+function update(dt) {
+  state.time += dt;
+
+  if (state.gameOver || player.dead) return;
+
+  // ---- игрок ----
+  // горизонтальное движение
+  let moveX = 0;
+  if (keys['ArrowLeft'] || keys['a']) moveX -= 1;
+  if (keys['ArrowRight'] || keys['d']) moveX += 1;
+
+  player.vx = moveX * MOVE_SPEED;
+  if (moveX !== 0) player.facing = moveX;
+
+  // прыжок
+  if ((keys['ArrowUp'] || keys[' '] || keys['w']) && player.onGround) {
+    player.vy = JUMP_VEL;
+    player.onGround = false;
+  }
+
+  // гравитация
+  player.vy += GRAVITY * dt;
+  if (player.vy > 800) player.vy = 800;
+
+  // перемещение по X
+  player.x += player.vx * dt;
+
+  // коллизия с платформами по X
+  for (const p of platforms) {
+    if (rectCollide(
+      { x: player.x, y: player.y, w: player.w, h: player.h },
+      { x: p.x, y: p.y, w: p.w, h: p.h }
+    )) {
+      if (player.vx > 0) player.x = p.x - player.w;
+      else if (player.vx < 0) player.x = p.x + p.w;
+      player.vx = 0;
+    }
+  }
+  for (const p of pipes) {
+    if (rectCollide(
+      { x: player.x, y: player.y, w: player.w, h: player.h },
+      { x: p.x, y: p.y, w: p.w, h: p.h }
+    )) {
+      if (player.vx > 0) player.x = p.x - player.w;
+      else if (player.vx < 0) player.x = p.x + p.w;
+    }
+  }
+
+  // перемещение по Y
+  player.y += player.vy * dt;
+
+  // коллизия с платформами по Y
+  player.onGround = false;
+  handlePlatforms(player, true);
+  handlePipes(player);
+
+  // границы мира
+  if (player.x < 0) player.x = 0;
+  if (player.y > H + 50) {
+    playerDie();
+    return;
+  }
+
+  // ---- камера ----
+  let targetCam = player.x - W * 0.3;
+  targetCam = Math.max(0, Math.min(targetCam, LEVEL_END - W));
+  state.camera.x += (targetCam - state.camera.x) * 0.08;
+
+  // ---- анимация ----
+  if (Math.abs(player.vx) > 10) {
+    player.frameTimer += dt;
+    if (player.frameTimer > 0.1) {
+      player.frame = (player.frame + 1) % 4;
+      player.frameTimer = 0;
+    }
+  } else {
+    player.frame = 0;
+    player.frameTimer = 0;
+  }
+
+  // неуязвимость
+  if (player.invincible > 0) player.invincible -= dt;
+
+  // ---- враги ----
+  for (const e of enemies) {
+    if (!e.alive) {
+      e.deathTimer -= dt;
+      continue;
+    }
+    e.x += e.vx * dt;
+    if (e.x <= e.minX || e.x + e.w >= e.maxX) e.vx *= -1;
+
+    // гравитация врагов
+    if (!e.onGround) {
+      e.vy = (e.vy || 0) + GRAVITY * dt;
+      if (e.vy > 800) e.vy = 800;
+      e.y += e.vy * dt;
+    }
+    e.onGround = false;
+    handlePlatforms(e, false);
+    handlePipes(e);
+
+    // столкновение с игроком
+    if (player.invincible <= 0 && rectCollide(player, e)) {
+      if (player.vy > 0 && player.y + player.h - e.y < 20) {
+        // топим врага
+        e.alive = false;
+        e.deathTimer = 0.4;
+        player.vy = -300;
+        state.score += 100;
+        updateHUD();
+        for (let i = 0; i < 4; i++) {
+          particles.push({
+            x: e.x + e.w / 2, y: e.y + e.h / 2,
+            vx: (Math.random() - 0.5) * 80,
+            vy: -Math.random() * 80 - 40,
+            life: 0.5, color: '#8B4513', size: 5,
+          });
+        }
+      } else {
+        playerDie();
+      }
+    }
+  }
+
+  // убираем мёртвых врагов
+  enemies = enemies.filter(e => e.alive || e.deathTimer > 0);
+
+  // ---- монеты ----
+  for (const c of coins) {
+    if (c.collected) continue;
+    const cx = c.x + c.w / 2, cy = c.y + c.h / 2;
+    const px = player.x + player.w / 2, py = player.y + player.h / 2;
+    const dx = cx - px, dy = cy - py;
+    if (Math.sqrt(dx * dx + dy * dy) < 22) {
+      c.collected = true;
+      state.coins += 1;
+      state.score += 50;
+      updateHUD();
+      for (let i = 0; i < 4; i++) {
+        particles.push({
+          x: c.x + c.w / 2, y: c.y + c.h / 2,
+          vx: (Math.random() - 0.5) * 80,
+          vy: -Math.random() * 80 - 40,
+          life: 0.4, color: '#ffd700', size: 3,
+        });
+      }
+    }
+  }
+
+  // ---- частицы ----
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+    p.vy += 200 * dt;
+    p.life -= dt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+
+  // ---- финиш (флаг) ----
+  if (player.x + player.w > flagPos.x && player.y + player.h > flagPos.y) {
+    state.win = true;
+    state.gameOver = true;
+    showOverlay('ПОБЕДА!', `💰 ${state.coins} монет | 🏆 ${state.score} очков`, false);
+  }
+}
+
+function playerDie() {
+  if (player.invincible > 0) return;
+  state.lives--;
+  updateHUD();
+
+  if (state.lives <= 0) {
+    player.dead = true;
+    state.gameOver = true;
+    showOverlay('GAME OVER', `💰 ${state.coins} монет | 🏆 ${state.score} очков`, true);
+  } else {
+    player.invincible = 1.5;
+    player.x = Math.max(50, player.x - 60);
+    player.y = GROUND_Y - 40;
+    player.vy = 0;
+    // красная вспышка
+    for (let i = 0; i < 6; i++) {
+      particles.push({
+        x: player.x + player.w / 2, y: player.y + player.h / 2,
+        vx: (Math.random() - 0.5) * 120,
+        vy: -Math.random() * 100 - 50,
+        life: 0.5, color: '#ff4444', size: 4,
+      });
+    }
+  }
+}
+
+// ============================================================
+// отрисовка
+// ============================================================
+function drawBg() {
+  // небо
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0, '#5c94fc');
+  grad.addColorStop(0.7, '#88b4ff');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  const camX = state.camera.x;
+  ctx.save();
+
+  // облака
+  ctx.fillStyle = 'rgba(255,255,255,0.8)';
+  for (let i = 0; i < 8; i++) {
+    const cx = ((i * 500 + 100) % (LEVEL_END + 600)) - camX * 0.2;
+    const cy = 40 + (i * 73) % 100;
+    drawCloud(cx, cy, 50 + (i * 27) % 30);
+  }
+
+  // холмы
+  ctx.fillStyle = '#4a9a3a';
+  for (let i = 0; i < 10; i++) {
+    const hx = ((i * 600 + 50) % (LEVEL_END + 400)) - camX * 0.3;
+    const hy = GROUND_Y;
+    const hw = 120 + (i * 53) % 60;
+    const hh = 40 + (i * 37) % 30;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, hw, hh, 0, Math.PI, 0);
+    ctx.fill();
+  }
+
+  // флаг
+  const fx = flagPos.x - camX;
+  if (fx > -20 && fx < W + 20) {
+    ctx.fillStyle = '#8B4513';
+    ctx.fillRect(fx - 2, flagPos.y, 4, GROUND_Y - flagPos.y + 10);
+    ctx.fillStyle = '#ff4444';
+    ctx.beginPath();
+    ctx.moveTo(fx + 2, flagPos.y);
+    ctx.lineTo(fx + 30, flagPos.y + 16);
+    ctx.lineTo(fx + 2, flagPos.y + 32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffd700';
+    ctx.font = 'bold 16px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('★', fx + 14, flagPos.y + 22);
+  }
+
+  ctx.restore();
+}
+
+function drawCloud(x, y, size) {
+  ctx.beginPath();
+  ctx.arc(x, y, size * 0.4, 0, Math.PI * 2);
+  ctx.arc(x + size * 0.4, y - size * 0.1, size * 0.5, 0, Math.PI * 2);
+  ctx.arc(x + size * 0.8, y, size * 0.35, 0, Math.PI * 2);
+  ctx.arc(x + size * 0.4, y + size * 0.15, size * 0.35, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawPlatforms() {
+  const camX = state.camera.x;
+  ctx.save();
+
+  // земля
+  for (const p of platforms) {
+    const px = p.x - camX;
+    if (px + p.w < -10 || px > W + 10) continue;
+    ctx.fillStyle = p.y + p.h >= GROUND_Y + 38 ? '#8B5A2B' : '#c67b30';
+    ctx.fillRect(px, p.y, p.w, p.h);
+    if (p.y + p.h >= GROUND_Y + 38) {
+      // трава сверху земли
+      ctx.fillStyle = '#4a9a3a';
+      ctx.fillRect(px, p.y, p.w, 6);
+    } else {
+      // кирпичи
+      ctx.strokeStyle = '#a06820';
+      ctx.lineWidth = 1;
+      for (let bx = 0; bx < p.w; bx += 20) {
+        for (let by = 0; by < p.h; by += 11) {
+          const offset = (Math.floor(by / 11) % 2) * 10;
+          ctx.strokeRect(px + bx + offset, p.y + by, 20, 11);
+        }
+      }
+    }
+  }
+
+  // блоки-вопросы
+  for (const qb of qBlocks) {
+    const qx = qb.x - camX;
+    if (qx + qb.w < -10 || qx > W + 10) continue;
+    ctx.fillStyle = qb.used ? '#8a7a6a' : '#ffcc00';
+    ctx.fillRect(qx, qb.y, qb.w, qb.h);
+    ctx.strokeStyle = qb.used ? '#6a5a4a' : '#cc9900';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(qx, qb.y, qb.w, qb.h);
+    if (!qb.used) {
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('?', qx + qb.w / 2, qb.y + qb.h / 2 + 1);
+    }
+  }
+
+  // трубы
+  for (const p of pipes) {
+    const px = p.x - camX;
+    if (px + p.w < -10 || px > W + 10) continue;
+    ctx.fillStyle = '#2a8a2a';
+    ctx.fillRect(px - 4, p.y, p.w + 8, 14);
+    ctx.fillRect(px, p.y + 14, p.w, p.h - 14);
+    ctx.strokeStyle = '#1a6a1a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(px - 4, p.y, p.w + 8, 14);
+    ctx.strokeRect(px, p.y + 14, p.w, p.h - 14);
+    // светлая полоса
+    ctx.fillStyle = '#4aaa4a';
+    ctx.fillRect(px + 4, p.y + 16, 6, p.h - 20);
+  }
+
+  ctx.restore();
+}
+
+function drawCoins() {
+  const camX = state.camera.x;
+  const bob = Math.sin(state.time * 3) * 2;
+  for (const c of coins) {
+    if (c.collected) continue;
+    const cx = c.x - camX;
+    if (cx + c.w < -10 || cx > W + 10) continue;
+    const cy = c.y + bob;
+    ctx.fillStyle = '#ffd700';
+    ctx.shadowColor = '#ffd700';
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    ctx.ellipse(cx + c.w / 2, cy + c.h / 2, c.w / 2, c.h / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = '#ffaa00';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('$', cx + c.w / 2, cy + c.h / 2 + 1);
+  }
+}
+
+function drawEnemies() {
+  const camX = state.camera.x;
+  for (const e of enemies) {
+    const ex = e.x - camX;
+    if (ex + e.w < -10 || ex > W + 10) continue;
+    if (!e.alive) {
+      ctx.globalAlpha = Math.max(0, e.deathTimer / 0.4);
+      ctx.fillStyle = '#8B4513';
+      ctx.fillRect(ex, e.y + 8, e.w, e.h * 0.3);
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    // тело
+    ctx.fillStyle = '#8B4513';
+    ctx.beginPath();
+    ctx.ellipse(ex + e.w / 2, e.y + e.h * 0.6, e.w / 2, e.h * 0.55, 0, Math.PI, 0);
+    ctx.fill();
+    // верх
+    ctx.fillStyle = '#6a3520';
+    ctx.beginPath();
+    ctx.ellipse(ex + e.w / 2, e.y + e.h * 0.4, e.w / 2, e.h * 0.45, 0, 0, Math.PI);
+    ctx.fill();
+    // глаза
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(ex + e.w * 0.35, e.y + e.h * 0.35, 4, 0, Math.PI * 2);
+    ctx.arc(ex + e.w * 0.65, e.y + e.h * 0.35, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#111';
+    ctx.beginPath();
+    ctx.arc(ex + e.w * 0.35, e.y + e.h * 0.35, 2, 0, Math.PI * 2);
+    ctx.arc(ex + e.w * 0.65, e.y + e.h * 0.35, 2, 0, Math.PI * 2);
+    ctx.fill();
+    // ноги (двигаются)
+    ctx.fillStyle = '#333';
+    const legOff = Math.sin(state.time * 8 + e.x) * 3;
+    ctx.fillRect(ex + e.w * 0.15, e.y + e.h - 6, 7, 6 + legOff);
+    ctx.fillRect(ex + e.w * 0.55, e.y + e.h - 6, 7, 6 - legOff);
+  }
+}
+
+function drawPlayer() {
+  const px = player.x - state.camera.x;
+  const py = player.y;
+
+  // мерцание при неуязвимости
+  if (player.invincible > 0 && Math.floor(state.time * 20) % 2 === 0) return;
+
+  ctx.save();
+  ctx.translate(px + player.w / 2, py + player.h / 2);
+
+  // тень
+  ctx.fillStyle = 'rgba(0,0,0,0.15)';
+  ctx.beginPath();
+  ctx.ellipse(0, player.h / 2 - 2, player.w / 2 + 2, 4, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // штаны (синие)
+  ctx.fillStyle = '#2255cc';
+  ctx.fillRect(-player.w / 2 + 3, -2, player.w - 6, player.h / 2 + 2);
+
+  // ноги
+  ctx.fillStyle = '#6a3a1a';
+  const legAnim = Math.abs(player.vx) > 10 ? Math.sin(state.time * 15) * 4 : 0;
+  ctx.fillRect(-player.w / 2 + 4, player.h / 2 - 2, 7, 8 + legAnim);
+  ctx.fillRect(player.w / 2 - 11, player.h / 2 - 2, 7, 8 - legAnim);
+
+  // тело (красное)
+  ctx.fillStyle = '#dd3333';
+  ctx.fillRect(-player.w / 2 + 2, -player.h / 2 + 10, player.w - 4, player.h / 2 - 2);
+
+  // руки
+  ctx.fillStyle = '#e8b88a';
+  const armAnim = Math.abs(player.vx) > 10 ? Math.sin(state.time * 15) * 2 : 0;
+  ctx.fillRect(-player.w / 2 - 3, -player.h / 2 + 18, 5, 10 + armAnim);
+  ctx.fillRect(player.w / 2 - 2, -player.h / 2 + 18, 5, 10 - armAnim);
+
+  // голова
+  ctx.fillStyle = '#e8b88a';
+  ctx.beginPath();
+  ctx.arc(0, -player.h / 2 + 6, 10, 0, Math.PI * 2);
+  ctx.fill();
+
+  // кепка (красная)
+  ctx.fillStyle = '#dd3333';
+  ctx.beginPath();
+  ctx.arc(0, -player.h / 2 + 2, 11, Math.PI, 0);
+  ctx.fill();
+  ctx.fillRect(-11, -player.h / 2 + 2, 22, 5);
+
+  // глаза
+  const eyeDir = player.facing > 0 ? 1 : -1;
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(eyeDir * 3, -player.h / 2 + 4, 3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#222';
+  ctx.beginPath();
+  ctx.arc(eyeDir * 4, -player.h / 2 + 4, 1.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // усы
+  ctx.fillStyle = '#6a3a1a';
+  ctx.fillRect(eyeDir * (-2), -player.h / 2 + 9, 8, 2);
+  ctx.fillRect(eyeDir * (-1), -player.h / 2 + 11, 6, 1);
+
+  ctx.restore();
+}
+
+function drawParticles() {
+  for (const p of particles) {
+    ctx.globalAlpha = Math.max(0, p.life / 0.5);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x - state.camera.x, p.y, p.size * (p.life / 0.5), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ============================================================
+// HUD / оверлей
+// ============================================================
+function updateHUD() {
+  coinSpan.textContent = state.coins;
+  lifeSpan.textContent = state.lives;
+}
+
+function showOverlay(title, subtitle, isLose) {
+  resultTitle.textContent = title;
+  resultTitle.className = isLose ? 'lose' : '';
+  resultText.textContent = subtitle || '';
+  overlay.classList.add('show');
+}
+
+function restartGame() {
+  overlay.classList.remove('show');
+  state.lives = 3;
+  state.coins = 0;
+  state.score = 0;
+  state.gameOver = false;
+  state.win = false;
+  initLevel();
+  updateHUD();
+}
+
+// ============================================================
+// управление
+// ============================================================
+const keys = {};
+document.addEventListener('keydown', (e) => {
+  keys[e.key] = true;
+  if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+});
+document.addEventListener('keyup', (e) => {
+  keys[e.key] = false;
+});
+
+document.getElementById('restartBtn').addEventListener('click', restartGame);
+
+// ============================================================
+// главный цикл
+// ============================================================
+let lastTime = 0;
+
+function gameLoop(timestamp) {
+  const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+  lastTime = timestamp;
+
+  update(dt);
+  drawBg();
+  drawPlatforms();
+  drawCoins();
+  drawEnemies();
+  drawPlayer();
+  drawParticles();
+
+  requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+// старт
+// ============================================================
+initLevel();
+updateHUD();
+lastTime = performance.now();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
