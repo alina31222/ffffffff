@@ -1,0 +1,98 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  background: #1a1a2e;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  font-family: 'Segoe UI', Tahoma, sans-serif;
+  overflow: hidden;
+}
+
+#wrapper {
+  position: relative;
+  width: 800px;
+  height: 500px;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 0 40px rgba(0,0,0,0.5);
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #87CEEB;
+  cursor: default;
+}
+
+#overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.75);
+  display: none;
+  justify-content: center;
+  align-items: center;
+  z-index: 10;
+}
+
+#overlay.open {
+  display: flex;
+}
+
+#overlayContent {
+  text-align: center;
+  background: rgba(30, 30, 50, 0.95);
+  padding: 40px 60px;
+  border-radius: 16px;
+  border: 2px solid #ffd700;
+  box-shadow: 0 0 30px rgba(255, 215, 0, 0.2);
+}
+
+#overlayTitle {
+  font-size: 48px;
+  color: #ffd700;
+  margin-bottom: 12px;
+  text-shadow: 0 0 20px rgba(255, 215, 0, 0.4);
+}
+
+#overlayTitle.lose {
+  color: #ff4444;
+  text-shadow: 0 0 20px rgba(255, 0, 0, 0.4);
+}
+
+#overlayScore {
+  font-size: 24px;
+  color: #fff;
+  margin-bottom: 24px;
+}
+
+#restartBtn {
+  padding: 14px 40px;
+  font-size: 20px;
+  font-weight: 600;
+  background: linear-gradient(135deg, #ffd700, #ffaa00);
+  color: #1a1a2e;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform 0.15s, box-shadow 0.15s;
+  letter-spacing: 1px;
+}
+
+#restartBtn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 20px rgba(255, 215, 0, 0.5);
+}
+
+#restartBtn:active {
+  transform: scale(0.95);
+}
